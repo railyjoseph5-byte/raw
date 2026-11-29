@@ -1,0 +1,1707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KainNa! Food Stall Owner Portal — Kitchen & Queue Manager</title>
+  <!-- Tailwind CSS for responsive layout -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS v2 SDK for live PostgreSQL + Realtime sync -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <!-- Font Awesome for crisp kitchen & stall icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309',
+            },
+            gcash: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              600: '#007dfe',
+              700: '#005bb5',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes slideDown {
+      from { transform: translate(-50%, -120%); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slideDown 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ===================================================================== -->
+  <!-- 1. FLOATING SMS / PUSH / SYSTEM ALERT BANNER                         -->
+  <!-- ===================================================================== -->
+  <div id="alert-banner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-lg bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 p-4 toast-enter">
+    <div class="flex items-start gap-3">
+      <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+        <i id="alert-icon" class="fa-solid fa-bell text-lg"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between gap-2">
+          <span id="alert-badge" class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Pickup Notification Dispatched</span>
+          <span class="text-[11px] text-slate-400">Just now</span>
+        </div>
+        <p id="alert-title" class="font-bold text-sm text-white mt-0.5">Student Notified</p>
+        <p id="alert-body" class="text-xs text-slate-300 mt-1 leading-relaxed"></p>
+      </div>
+      <button type="button" onclick="hideAlertBanner()" class="text-slate-400 hover:text-white p-1" aria-label="Close alert">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. TOP OWNER PORTAL BAR                                               -->
+  <!-- ===================================================================== -->
+  <header class="bg-slate-900 text-white sticky top-0 z-40 border-b border-slate-800 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-display font-extrabold text-lg shadow">
+          <i class="fa-solid fa-store"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-display font-extrabold text-base sm:text-lg tracking-tight text-white">KainNa! Owner Portal</span>
+            <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              Stall Operations
+            </span>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-400">
+            <span id="db-dot" class="inline-flex h-2 w-2 rounded-full bg-amber-400"></span>
+            <span id="db-status-text">Local Demo DB (localStorage)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stall Selector & Owner Action Buttons -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5">
+          <i class="fa-solid fa-utensils text-amber-400 text-xs"></i>
+          <label for="owner-stall-select" class="sr-only">Select Food Stall</label>
+          <select id="owner-stall-select" onchange="onSelectOwnerStall(this.value)" class="bg-transparent text-white text-xs sm:text-sm font-bold outline-none pr-1 cursor-pointer">
+            <!-- Populated dynamically -->
+          </select>
+        </div>
+
+        <button type="button" onclick="openStallSettingsModal()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i class="fa-solid fa-sliders mr-1.5 text-amber-400"></i>Stall & DB Setup
+        </button>
+
+        <button type="button" onclick="openSqlModal()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 transition">
+          <i class="fa-solid fa-database mr-1.5"></i>SQL & RLS
+        </button>
+
+        <button type="button" onclick="simulateIncomingTestOrder()" title="Simulate Incoming Student Order" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 transition shadow-xs">
+          <i class="fa-solid fa-plus mr-1"></i>Test Order
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 3. MAIN OWNER WORKSPACE                                               -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Active Stall Summary Card & Open/Closed Toggle -->
+    <section id="stall-banner-card" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div id="stall-hero-icon" class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0">
+          <i class="fa-solid fa-egg"></i>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 id="stall-hero-name" class="font-display text-lg sm:text-xl font-extrabold text-slate-900">Ate Mel's Silog & Rice Meals</h1>
+            <span id="stall-open-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">OPEN FOR ORDERS</span>
+          </div>
+          <p id="stall-hero-details" class="text-xs text-slate-500 mt-0.5">
+            Queue Prefix: <strong class="text-slate-700">#A</strong> • Prep Est: <strong class="text-slate-700">8–12 mins</strong> • GCash: <strong class="text-gcash-700">MELINDA S. — 0917 889 4410</strong>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button type="button" id="btn-toggle-stall-status" onclick="toggleStallOpenStatus()" class="px-3.5 py-2 rounded-xl text-xs font-extrabold border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 transition">
+          <i class="fa-solid fa-power-off mr-1.5"></i><span>Close Stall</span>
+        </button>
+        <button type="button" onclick="openStallSettingsModal()" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-white transition">
+          <i class="fa-solid fa-pen mr-1.5"></i>Edit Stall Info
+        </button>
+      </div>
+    </section>
+
+    <!-- 4. DAILY STALL SUMMARY METRICS -->
+    <section aria-label="Daily Stall Summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Today's Orders</span>
+          <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-receipt"></i>
+          </span>
+        </div>
+        <p id="metric-total-orders" class="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">0</p>
+        <p id="metric-active-queue" class="text-xs font-semibold text-amber-700 mt-1">0 active in queue</p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">GCash Sales</span>
+          <span class="w-8 h-8 rounded-xl bg-gcash-100 text-gcash-700 flex items-center justify-center text-xs font-extrabold">G</span>
+        </div>
+        <p id="metric-gcash-sales" class="font-display text-2xl sm:text-3xl font-extrabold text-gcash-700 mt-2">₱0</p>
+        <p id="metric-gcash-count" class="text-xs text-slate-500 mt-1">0 GCash orders</p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Cash Sales</span>
+          <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-money-bill-wave"></i>
+          </span>
+        </div>
+        <p id="metric-cash-sales" class="font-display text-2xl sm:text-3xl font-extrabold text-emerald-700 mt-2">₱0</p>
+        <p id="metric-cash-count" class="text-xs text-slate-500 mt-1">0 Cash orders</p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Total Revenue</span>
+          <span class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-peso-sign"></i>
+          </span>
+        </div>
+        <p id="metric-total-revenue" class="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">₱0</p>
+        <p id="metric-completed-count" class="text-xs text-slate-500 mt-1">0 completed pickups</p>
+      </div>
+    </section>
+
+    <!-- MAIN 12-COLUMN GRID: LIVE ORDER QUEUE (8 COLS) + LIVE MENU & STOCK (4 COLS) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- ================================================================= -->
+      <!-- LEFT 8 COLS: LIVE ORDER QUEUE & PAYMENT VERIFICATION              -->
+      <!-- ================================================================= -->
+      <section class="lg:col-span-8 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display text-lg font-extrabold text-slate-900">Live Student Order Queue</h2>
+            <p class="text-xs text-slate-500">Verify GCash reference numbers, cook meals, and alert students when ready.</p>
+          </div>
+          <span class="text-xs font-semibold text-slate-500">
+            <i class="fa-solid fa-volume-high text-amber-500 mr-1"></i>Chime + Alert on Ready
+          </span>
+        </div>
+
+        <!-- Queue Filter Tabs -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <button type="button" onclick="setQueueFilter('active')" id="qtab-active" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-xs whitespace-nowrap">
+            Active Queue (<span id="qcount-active">0</span>)
+          </button>
+          <button type="button" onclick="setQueueFilter('Pending')" id="qtab-Pending" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap">
+            Pending (<span id="qcount-Pending">0</span>)
+          </button>
+          <button type="button" onclick="setQueueFilter('Preparing')" id="qtab-Preparing" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap">
+            Preparing (<span id="qcount-Preparing">0</span>)
+          </button>
+          <button type="button" onclick="setQueueFilter('Ready')" id="qtab-Ready" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap">
+            Ready (<span id="qcount-Ready">0</span>)
+          </button>
+          <button type="button" onclick="setQueueFilter('Completed')" id="qtab-Completed" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap">
+            Completed (<span id="qcount-Completed">0</span>)
+          </button>
+        </div>
+
+        <!-- Order Cards Container -->
+        <div id="owner-orders-list" class="space-y-4">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Recent SMS & Push Notification Dispatch Log -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="font-display text-sm font-extrabold text-slate-900">
+              <i class="fa-solid fa-paper-plane text-emerald-600 mr-1.5"></i>Recent Pickup Notification Log
+            </h3>
+            <button type="button" onclick="clearNotificationLog()" class="text-[11px] font-semibold text-slate-400 hover:text-slate-600">Clear Log</button>
+          </div>
+          <div id="notification-log-list" class="space-y-2 max-h-44 overflow-y-auto text-xs">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================= -->
+      <!-- RIGHT 4 COLS: LIVE MENU & STOCK CONTROL                           -->
+      <!-- ================================================================= -->
+      <aside class="lg:col-span-4 space-y-4 lg:sticky lg:top-20">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-display text-base font-extrabold text-slate-900">
+                <i class="fa-solid fa-boxes-stacked text-amber-500 mr-1.5"></i>Live Menu & Stock
+              </h2>
+              <p class="text-xs text-slate-500">Toggle availability, edit price, or add a meal.</p>
+            </div>
+            <button type="button" onclick="openAddMenuModal()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs transition shadow-xs">
+              <i class="fa-solid fa-plus mr-1"></i>Add Item
+            </button>
+          </div>
+
+          <div id="owner-menu-list" class="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 5. STALL & SUPABASE SETTINGS MODAL                                    -->
+  <!-- ===================================================================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="font-display text-lg font-extrabold text-slate-900">Stall Profile & Supabase Database</h3>
+          <p class="text-xs text-slate-500">Configure your food stall details and live PostgreSQL connection</p>
+        </div>
+        <button type="button" onclick="closeStallSettingsModal()" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-6 text-xs">
+        <!-- Stall Profile Form -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="font-extrabold text-sm text-slate-900">1. Food Stall Details</h4>
+            <button type="button" onclick="openNewStallForm()" class="text-xs font-bold text-amber-600 hover:underline">
+              <i class="fa-solid fa-plus mr-1"></i>Create New Stall
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-700 mb-1">Stall Name *</label>
+              <input id="cfg-stall-name" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Queue Letter *</label>
+              <input id="cfg-stall-prefix" type="text" maxlength="2" placeholder="A" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono font-extrabold uppercase focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">GCash Account Name & Number *</label>
+              <input id="cfg-stall-gcash" type="text" placeholder="MELINDA S. — 0917 889 4410" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Estimated Prep Time *</label>
+              <input id="cfg-stall-prep" type="text" placeholder="8–12 mins" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <label class="inline-flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+              <input id="cfg-stall-is-open" type="checkbox" class="w-4 h-4 rounded accent-emerald-600" />
+              <span>Stall is Open for Student Pre-Orders</span>
+            </label>
+            <button type="button" onclick="saveStallSettings()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs transition">
+              Save Stall Info
+            </button>
+          </div>
+        </div>
+
+        <hr class="border-slate-200" />
+
+        <!-- Supabase Connection Form -->
+        <div class="space-y-3">
+          <h4 class="font-extrabold text-sm text-slate-900">2. Supabase Live Database (Public Deployment)</h4>
+          <p class="text-slate-500">You can also set <code class="text-slate-800 font-semibold">SUPABASE_URL</code> and <code class="text-slate-800 font-semibold">SUPABASE_ANON_KEY</code> at the top of the <code class="text-slate-800 font-semibold">&lt;script&gt;</code> tag in <code class="text-slate-800 font-semibold">merchant.html</code>.</p>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Supabase Project URL</label>
+            <input id="cfg-supabase-url" type="url" placeholder="https://your-project-id.supabase.co" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Supabase Anon Public Key</label>
+            <input id="cfg-supabase-key" type="text" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:ring-2 focus:ring-emerald-500 outline-none" />
+          </div>
+
+          <div id="settings-feedback" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold"></div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button type="button" onclick="connectSupabaseFromModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition">
+              <i class="fa-solid fa-plug mr-1.5"></i>Connect & Sync Supabase
+            </button>
+            <button type="button" onclick="useLocalDemoStorage()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
+              Use Local Demo DB
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 6. ADD / EDIT MENU ITEM MODAL                                         -->
+  <!-- ===================================================================== -->
+  <div id="menu-item-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="menu-modal-title" class="font-display text-lg font-extrabold text-slate-900">Add Menu Item</h3>
+        <button type="button" onclick="closeMenuItemModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-3.5 text-xs">
+        <input id="edit-menu-id" type="hidden" />
+        <div class="grid grid-cols-4 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Emoji</label>
+            <input id="edit-menu-emoji" type="text" maxlength="4" value="🍽️" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-center text-lg outline-none" />
+          </div>
+          <div class="col-span-3">
+            <label class="block font-bold text-slate-700 mb-1">Meal / Item Name *</label>
+            <input id="edit-menu-name" type="text" placeholder="e.g., Pork Sisig Rice" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-amber-500 outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Price in PHP (₱) *</label>
+          <input id="edit-menu-price" type="number" min="1" step="1" placeholder="85" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-bold focus:ring-2 focus:ring-amber-500 outline-none" />
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Short Description</label>
+          <input id="edit-menu-desc" type="text" placeholder="e.g., Sizzling pork with egg & rice" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 outline-none" />
+        </div>
+
+        <label class="inline-flex items-center gap-2 font-bold text-slate-700 pt-1 cursor-pointer">
+          <input id="edit-menu-available" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-600" />
+          <span>Available (In Stock)</span>
+        </label>
+
+        <div id="menu-modal-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 font-semibold"></div>
+      </div>
+
+      <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeMenuItemModal()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs">Cancel</button>
+        <button type="button" onclick="saveMenuItemForm()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs transition">Save Menu Item</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 7. SUPABASE SQL SCHEMA & RLS HELPER MODAL                             -->
+  <!-- ===================================================================== -->
+  <div id="sql-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-slate-900 text-slate-100 w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-700 max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="font-display text-lg font-extrabold text-white">Supabase SQL Schema & RLS Script</h3>
+          <p class="text-xs text-slate-400">Run in Supabase SQL Editor to enable public database sync & Realtime</p>
+        </div>
+        <button type="button" onclick="closeSqlModal()" class="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-300">Copy and execute this SQL inside your Supabase project's <strong>SQL Editor</strong>:</span>
+          <button type="button" onclick="copySqlScript()" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-xs transition shrink-0">
+            <i class="fa-regular fa-copy mr-1"></i>Copy SQL
+          </button>
+        </div>
+
+        <pre id="owner-sql-code" class="bg-slate-950 p-4 rounded-2xl border border-slate-800 overflow-x-auto text-emerald-300 font-mono text-[11px] leading-relaxed select-all">-- KainNa! Campus Food Hall — PostgreSQL Schema + Realtime + RLS
+CREATE TABLE IF NOT EXISTS stalls (
+  id TEXT PRIMARY KEY,
+  prefix TEXT NOT NULL DEFAULT 'A',
+  name TEXT NOT NULL,
+  tagline TEXT DEFAULT '',
+  prep_time TEXT DEFAULT '8–12 mins',
+  gcash_info TEXT NOT NULL,
+  is_open BOOLEAN DEFAULT TRUE,
+  icon TEXT DEFAULT 'fa-utensils'
+);
+
+CREATE TABLE IF NOT EXISTS menu_items (
+  id TEXT PRIMARY KEY,
+  stall_id TEXT REFERENCES stalls(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  price NUMERIC(10,2) NOT NULL,
+  is_available BOOLEAN DEFAULT TRUE,
+  emoji TEXT DEFAULT '🍽️'
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  queue_number TEXT NOT NULL,
+  student_name TEXT NOT NULL,
+  student_phone TEXT DEFAULT '',
+  stall_id TEXT REFERENCES stalls(id) ON DELETE CASCADE,
+  items JSONB NOT NULL,
+  total_amount NUMERIC(10,2) NOT NULL,
+  payment_method TEXT CHECK (payment_method IN ('GCash', 'Cash')),
+  gcash_ref TEXT DEFAULT '',
+  payment_verified BOOLEAN DEFAULT FALSE,
+  notes TEXT DEFAULT '',
+  status TEXT DEFAULT 'Pending' CHECK (status IN ('Pending', 'Preparing', 'Ready', 'Completed')),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Enable Realtime broadcasts
+ALTER PUBLICATION supabase_realtime ADD TABLE stalls, menu_items, orders;
+
+-- Row-Level Security policies for public deployment
+ALTER TABLE stalls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE menu_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read stalls" ON stalls;
+DROP POLICY IF EXISTS "Public write stalls" ON stalls;
+DROP POLICY IF EXISTS "Public update stalls" ON stalls;
+DROP POLICY IF EXISTS "Public read menu_items" ON menu_items;
+DROP POLICY IF EXISTS "Public write menu_items" ON menu_items;
+DROP POLICY IF EXISTS "Public update menu_items" ON menu_items;
+DROP POLICY IF EXISTS "Public read orders" ON orders;
+DROP POLICY IF EXISTS "Public insert orders" ON orders;
+DROP POLICY IF EXISTS "Public update orders" ON orders;
+
+CREATE POLICY "Public read stalls" ON stalls FOR SELECT USING (true);
+CREATE POLICY "Public write stalls" ON stalls FOR INSERT WITH CHECK (true);
+CREATE POLICY "Public update stalls" ON stalls FOR UPDATE USING (true);
+
+CREATE POLICY "Public read menu_items" ON menu_items FOR SELECT USING (true);
+CREATE POLICY "Public write menu_items" ON menu_items FOR INSERT WITH CHECK (true);
+CREATE POLICY "Public update menu_items" ON menu_items FOR UPDATE USING (true);
+
+CREATE POLICY "Public read orders" ON orders FOR SELECT USING (true);
+CREATE POLICY "Public insert orders" ON orders FOR INSERT WITH CHECK (true);
+CREATE POLICY "Public update orders" ON orders FOR UPDATE USING (true);</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 8. OWNER APPLICATION LOGIC (SUPABASE + LOCALSTORAGE FALLBACK)         -->
+  <!-- ===================================================================== -->
+  <script>
+    // -----------------------------------------------------------------------
+    // SUPABASE CREDENTIALS (Configure here OR in the "Stall & DB Setup" modal)
+    // -----------------------------------------------------------------------
+    const SUPABASE_URL = 'https://nzrzdlrychitimxtdsvs.supabase.co/rest/v1/';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im56cnpkbHJ5Y2hpdGlteHRkc3ZzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NDc0ODUsImV4cCI6MjExMTUyMzQ4NX0.Zn86xua1xucWyitdJ5We3Y2PEBtF3zRF-jDB99T1yYE';
+
+    const STORAGE_KEY = 'kainna_owner_portal_v1';
+    const DB_CONFIG_KEY = 'kainna_owner_supabase_cfg_v1';
+    const SELECTED_STALL_KEY = 'kainna_owner_selected_stall_v1';
+
+    const DEFAULT_STALLS = [
+      {
+        id: 'stall-1',
+        prefix: 'A',
+        name: "Ate Mel's Silog & Rice Meals",
+        tagline: 'All-day silog & sizzling plates',
+        prepTime: '8–12 mins',
+        gcashInfo: 'MELINDA S. — 0917 889 4410',
+        isOpen: true,
+        icon: 'fa-egg'
+      },
+      {
+        id: 'stall-2',
+        prefix: 'B',
+        name: "Kuya Ben's Snacks & Drinks",
+        tagline: 'Burgers, fries & iced coolers',
+        prepTime: '5–8 mins',
+        gcashInfo: 'BENJAMIN R. — 0918 552 1094',
+        isOpen: true,
+        icon: 'fa-burger'
+      },
+      {
+        id: 'stall-3',
+        prefix: 'C',
+        name: 'Tita Rose Lutong Bahay',
+        tagline: 'Home-cooked ulam & combo meals',
+        prepTime: '6–10 mins',
+        gcashInfo: 'ROSALINDA M. — 0927 301 7742',
+        isOpen: true,
+        icon: 'fa-bowl-rice'
+      }
+    ];
+
+    const DEFAULT_MENU = [
+      { id: 'm1', stallId: 'stall-1', name: 'Tapsilog Special', desc: 'Cured beef tapa, garlic fried rice, sunny-side egg', price: 85, available: true, emoji: '🥩' },
+      { id: 'm2', stallId: 'stall-1', name: 'Tocilog Classic', desc: 'Sweet pork tocino, garlic rice, egg & atchara', price: 75, available: true, emoji: '🍳' },
+      { id: 'm3', stallId: 'stall-1', name: 'Bangsilog Crispy', desc: 'Boneless marinated milkfish, garlic rice & egg', price: 90, available: true, emoji: '🐟' },
+      { id: 'm4', stallId: 'stall-1', name: 'Sisig Rice Bowl', desc: 'Sizzling pork sisig with egg & calamansi', price: 95, available: false, emoji: '🥘' },
+      { id: 'm5', stallId: 'stall-2', name: 'Cheesy Campus Burger', desc: 'Quarter-pound beef patty, cheddar, special sauce', price: 65, available: true, emoji: '🍔' },
+      { id: 'm6', stallId: 'stall-2', name: 'Loaded Cheese Fries', desc: 'Crispy shoestring fries with warm cheese & bacon bits', price: 55, available: true, emoji: '🍟' },
+      { id: 'm7', stallId: 'stall-2', name: 'Iced Caramel Macchiato (16oz)', desc: 'Freshly brewed espresso, milk & caramel drizzle', price: 60, available: true, emoji: '🧋' },
+      { id: 'm8', stallId: 'stall-2', name: 'Fresh Calamansi Honey Cooler', desc: 'Refreshing chilled citrus drink', price: 35, available: true, emoji: '🍋' },
+      { id: 'm9', stallId: 'stall-3', name: 'Chicken Adobo + Steamed Rice', desc: 'Savory soy-vinegar braised chicken thigh with egg', price: 75, available: true, emoji: '🍗' },
+      { id: 'm10', stallId: 'stall-3', name: 'Pork Sinigang Meal', desc: 'Sour tamarind soup with pork & fresh veggies + rice', price: 85, available: true, emoji: '🍲' },
+      { id: 'm11', stallId: 'stall-3', name: 'Bicol Express Rice Bowl', desc: 'Creamy spicy pork in coconut milk + steamed rice', price: 80, available: true, emoji: '🌶️' },
+      { id: 'm12', stallId: 'stall-3', name: 'Lumpiang Shanghai (6 pcs) + Rice', desc: 'Crispy golden pork spring rolls with sweet chili dip', price: 65, available: true, emoji: '🥟' }
+    ];
+
+    const nowIso = new Date().toISOString();
+    const DEFAULT_ORDERS = [
+      {
+        id: 'ord-a1',
+        queueNumber: '#A-101',
+        studentName: 'Angela M. (BSIT-2A)',
+        studentPhone: '0917 440 2189',
+        stallId: 'stall-1',
+        items: [{ id: 'm1', name: 'Tapsilog Special', price: 85, qty: 1 }],
+        totalAmount: 85,
+        paymentMethod: 'GCash',
+        gcashRef: '519084',
+        paymentVerified: true,
+        notes: 'Extra garlic rice please',
+        status: 'Preparing',
+        createdAt: nowIso
+      },
+      {
+        id: 'ord-a2',
+        queueNumber: '#A-102',
+        studentName: 'Paolo V. (BSHM-3A)',
+        studentPhone: '0918 602 7712',
+        stallId: 'stall-1',
+        items: [{ id: 'm2', name: 'Tocilog Classic', price: 75, qty: 2 }],
+        totalAmount: 150,
+        paymentMethod: 'Cash',
+        gcashRef: '',
+        paymentVerified: false,
+        notes: 'Separate vinegar dip',
+        status: 'Pending',
+        createdAt: nowIso
+      },
+      {
+        id: 'ord-b1',
+        queueNumber: '#B-201',
+        studentName: 'Marco R. (BSN-1B)',
+        studentPhone: '0928 991 3340',
+        stallId: 'stall-2',
+        items: [
+          { id: 'm5', name: 'Cheesy Campus Burger', price: 65, qty: 1 },
+          { id: 'm7', name: 'Iced Caramel Macchiato (16oz)', price: 60, qty: 1 }
+        ],
+        totalAmount: 125,
+        paymentMethod: 'GCash',
+        gcashRef: '774120',
+        paymentVerified: false,
+        notes: 'Less ice on macchiato',
+        status: 'Pending',
+        createdAt: nowIso
+      },
+      {
+        id: 'ord-c1',
+        queueNumber: '#C-301',
+        studentName: 'Trisha L. (BSA-2B)',
+        studentPhone: '0995 112 8843',
+        stallId: 'stall-3',
+        items: [{ id: 'm9', name: 'Chicken Adobo + Steamed Rice', price: 75, qty: 1 }],
+        totalAmount: 75,
+        paymentMethod: 'Cash',
+        gcashRef: '',
+        paymentVerified: false,
+        notes: '',
+        status: 'Preparing',
+        createdAt: nowIso
+      }
+    ];
+
+    let ownerState = {
+      stalls: [],
+      menu: [],
+      orders: [],
+      notifLog: [],
+      queueCounters: { 'stall-1': 103, 'stall-2': 202, 'stall-3': 302 }
+    };
+
+    let activeStallId = 'stall-1';
+    let queueFilter = 'active';
+    let supabaseClient = null;
+    let isLiveDb = false;
+    let realtimeChannel = null;
+    let alertTimer = null;
+    let creatingNewStall = false;
+
+    // -----------------------------------------------------------------------
+    // NORMALIZATION & DB MAPPING
+    // -----------------------------------------------------------------------
+    function normStall(row) {
+      return {
+        id: row.id,
+        prefix: row.prefix || 'A',
+        name: row.name,
+        tagline: row.tagline || '',
+        prepTime: row.prep_time || row.prepTime || '8–12 mins',
+        gcashInfo: row.gcash_info || row.gcashInfo || '',
+        isOpen: row.is_open !== undefined ? Boolean(row.is_open) : (row.isOpen !== undefined ? Boolean(row.isOpen) : true),
+        icon: row.icon || 'fa-utensils'
+      };
+    }
+
+    function toDbStall(s) {
+      return {
+        id: s.id,
+        prefix: s.prefix,
+        name: s.name,
+        tagline: s.tagline || '',
+        prep_time: s.prepTime,
+        gcash_info: s.gcashInfo,
+        is_open: s.isOpen,
+        icon: s.icon || 'fa-utensils'
+      };
+    }
+
+    function normMenu(row) {
+      return {
+        id: row.id,
+        stallId: row.stall_id || row.stallId,
+        name: row.name,
+        desc: row.description || row.desc || '',
+        price: Number(row.price),
+        available: row.is_available !== undefined ? Boolean(row.is_available) : Boolean(row.available),
+        emoji: row.emoji || '🍽️'
+      };
+    }
+
+    function toDbMenu(m) {
+      return {
+        id: m.id,
+        stall_id: m.stallId,
+        name: m.name,
+        description: m.desc || '',
+        price: Number(m.price),
+        is_available: Boolean(m.available),
+        emoji: m.emoji || '🍽️'
+      };
+    }
+
+    function normOrder(row) {
+      let items = row.items || [];
+      if (typeof items === 'string') {
+        try { items = JSON.parse(items); } catch (e) { items = []; }
+      }
+      return {
+        id: row.id,
+        queueNumber: row.queue_number || row.queueNumber,
+        studentName: row.student_name || row.studentName,
+        studentPhone: row.student_phone || row.studentPhone || '',
+        stallId: row.stall_id || row.stallId,
+        items,
+        totalAmount: Number(row.total_amount !== undefined ? row.total_amount : row.totalAmount),
+        paymentMethod: row.payment_method || row.paymentMethod || 'Cash',
+        gcashRef: row.gcash_ref || row.gcashRef || '',
+        paymentVerified: row.payment_verified !== undefined ? Boolean(row.payment_verified) : Boolean(row.paymentVerified),
+        notes: row.notes || '',
+        status: row.status || 'Pending',
+        createdAt: row.created_at || row.createdAt || new Date().toISOString()
+      };
+    }
+
+    function toDbOrder(o) {
+      return {
+        id: o.id,
+        queue_number: o.queueNumber,
+        student_name: o.studentName,
+        student_phone: o.studentPhone || '',
+        stall_id: o.stallId,
+        items: o.items,
+        total_amount: Number(o.totalAmount),
+        payment_method: o.paymentMethod,
+        gcash_ref: o.gcashRef || '',
+        payment_verified: Boolean(o.paymentVerified),
+        notes: o.notes || '',
+        status: o.status,
+        created_at: o.createdAt
+      };
+    }
+
+    // -----------------------------------------------------------------------
+    // LOCALSTORAGE PERSISTENCE & SUPABASE CONNECTION
+    // -----------------------------------------------------------------------
+    function getEffectiveSupabaseConfig(overrideCfg = null) {
+      if (overrideCfg && overrideCfg.url && overrideCfg.anonKey) {
+        return { url: overrideCfg.url.trim(), anonKey: overrideCfg.anonKey.trim() };
+      }
+      if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+        return { url: SUPABASE_URL.trim(), anonKey: SUPABASE_ANON_KEY.trim() };
+      }
+      try {
+        const saved = localStorage.getItem(DB_CONFIG_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.url && parsed.anonKey) {
+            return { url: parsed.url.trim(), anonKey: parsed.anonKey.trim() };
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function loadLocalData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.stalls) && Array.isArray(parsed.menu) && Array.isArray(parsed.orders)) {
+            ownerState = {
+              stalls: parsed.stalls,
+              menu: parsed.menu,
+              orders: parsed.orders,
+              notifLog: Array.isArray(parsed.notifLog) ? parsed.notifLog : [],
+              queueCounters: parsed.queueCounters || { 'stall-1': 103, 'stall-2': 202, 'stall-3': 302 }
+            };
+            return;
+          }
+        }
+      } catch (e) {}
+      ownerState = {
+        stalls: JSON.parse(JSON.stringify(DEFAULT_STALLS)),
+        menu: JSON.parse(JSON.stringify(DEFAULT_MENU)),
+        orders: JSON.parse(JSON.stringify(DEFAULT_ORDERS)),
+        notifLog: [],
+        queueCounters: { 'stall-1': 103, 'stall-2': 202, 'stall-3': 302 }
+      };
+      saveLocalData();
+    }
+
+    function saveLocalData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(ownerState));
+      } catch (e) {}
+    }
+
+    function updateDbStatusUI() {
+      const dot = document.getElementById('db-dot');
+      const text = document.getElementById('db-status-text');
+      if (isLiveDb) {
+        dot.className = 'inline-flex h-2 w-2 rounded-full bg-emerald-400';
+        text.textContent = 'Supabase Live PostgreSQL + Realtime';
+      } else {
+        dot.className = 'inline-flex h-2 w-2 rounded-full bg-amber-400';
+        text.textContent = 'Local Demo DB (localStorage)';
+      }
+    }
+
+    function syncQueueCounters() {
+      const counters = Object.assign({}, ownerState.queueCounters);
+      ownerState.stalls.forEach(s => {
+        const base = s.prefix === 'A' ? 101 : s.prefix === 'B' ? 201 : 301;
+        const stallOrders = ownerState.orders.filter(o => o.stallId === s.id).length;
+        if (!counters[s.id] || counters[s.id] <= base + stallOrders) {
+          counters[s.id] = base + stallOrders + 1;
+        }
+      });
+      ownerState.queueCounters = counters;
+    }
+
+    async function initOwnerDatabase(overrideCfg = null, feedbackEl = null) {
+      const cfg = getEffectiveSupabaseConfig(overrideCfg);
+
+      if (cfg && cfg.url && cfg.anonKey && window.supabase) {
+        try {
+          const client = window.supabase.createClient(cfg.url, cfg.anonKey);
+          const [stallsRes, menuRes, ordersRes] = await Promise.all([
+            client.from('stalls').select('*'),
+            client.from('menu_items').select('*'),
+            client.from('orders').select('*').order('created_at', { ascending: false }).limit(150)
+          ]);
+
+          if (stallsRes.error) throw stallsRes.error;
+          if (menuRes.error) throw menuRes.error;
+          if (ordersRes.error) throw ordersRes.error;
+
+          supabaseClient = client;
+          isLiveDb = true;
+
+          if (!stallsRes.data || stallsRes.data.length === 0) {
+            await client.from('stalls').upsert(DEFAULT_STALLS.map(toDbStall));
+            await client.from('menu_items').upsert(DEFAULT_MENU.map(toDbMenu));
+            const sReload = await client.from('stalls').select('*');
+            const mReload = await client.from('menu_items').select('*');
+            ownerState.stalls = (sReload.data || []).map(normStall);
+            ownerState.menu = (mReload.data || []).map(normMenu);
+          } else {
+            ownerState.stalls = stallsRes.data.map(normStall);
+            ownerState.menu = menuRes.data.map(normMenu);
+          }
+
+          ownerState.orders = (ordersRes.data || []).map(normOrder);
+          syncQueueCounters();
+
+          const savedStall = localStorage.getItem(SELECTED_STALL_KEY);
+          if (savedStall && ownerState.stalls.some(s => s.id === savedStall)) {
+            activeStallId = savedStall;
+          } else if (ownerState.stalls.length > 0) {
+            activeStallId = ownerState.stalls[0].id;
+          }
+
+          subscribeOwnerRealtime();
+          updateDbStatusUI();
+          renderOwnerPortal();
+
+          if (feedbackEl) {
+            feedbackEl.className = 'rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
+            feedbackEl.textContent = `Connected to Supabase! Loaded ${ownerState.stalls.length} stalls, ${ownerState.menu.length} menu items, and ${ownerState.orders.length} orders.`;
+            feedbackEl.classList.remove('hidden');
+          }
+          return true;
+        } catch (err) {
+          console.warn('Supabase connection error, using localStorage fallback:', err.message);
+          isLiveDb = false;
+          supabaseClient = null;
+          if (feedbackEl) {
+            feedbackEl.className = 'rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+            feedbackEl.textContent = `Supabase error: ${err.message}. Falling back to localStorage.`;
+            feedbackEl.classList.remove('hidden');
+          }
+        }
+      }
+
+      isLiveDb = false;
+      supabaseClient = null;
+      loadLocalData();
+      syncQueueCounters();
+      const savedStall = localStorage.getItem(SELECTED_STALL_KEY);
+      if (savedStall && ownerState.stalls.some(s => s.id === savedStall)) {
+        activeStallId = savedStall;
+      } else if (ownerState.stalls.length > 0) {
+        activeStallId = ownerState.stalls[0].id;
+      }
+      updateDbStatusUI();
+      renderOwnerPortal();
+      return false;
+    }
+
+    function subscribeOwnerRealtime() {
+      if (!supabaseClient) return;
+      if (realtimeChannel) {
+        supabaseClient.removeChannel(realtimeChannel);
+      }
+
+      realtimeChannel = supabaseClient
+        .channel('kainna-owner-realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, payload => {
+          if (payload.eventType === 'INSERT') {
+            const incoming = normOrder(payload.new);
+            if (!ownerState.orders.some(o => o.id === incoming.id)) {
+              ownerState.orders.unshift(incoming);
+              if (incoming.stallId === activeStallId) {
+                playChime('new');
+                showAlertBanner(
+                  `New Order ${incoming.queueNumber}`,
+                  `${incoming.studentName} ordered via ${incoming.paymentMethod} (₱${incoming.totalAmount}).`,
+                  'Incoming Pre-Order',
+                  'fa-bag-shopping'
+                );
+              }
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = normOrder(payload.new);
+            const idx = ownerState.orders.findIndex(o => o.id === updated.id);
+            if (idx !== -1) ownerState.orders[idx] = updated;
+          } else if (payload.eventType === 'DELETE') {
+            ownerState.orders = ownerState.orders.filter(o => o.id !== payload.old.id);
+          }
+          syncQueueCounters();
+          renderOwnerPortal();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, payload => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            const item = normMenu(payload.new);
+            const idx = ownerState.menu.findIndex(m => m.id === item.id);
+            if (idx !== -1) ownerState.menu[idx] = item;
+            else ownerState.menu.push(item);
+            renderOwnerPortal();
+          }
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'stalls' }, payload => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            const st = normStall(payload.new);
+            const idx = ownerState.stalls.findIndex(s => s.id === st.id);
+            if (idx !== -1) ownerState.stalls[idx] = st;
+            else ownerState.stalls.push(st);
+            renderOwnerPortal();
+          }
+        })
+        .subscribe();
+    }
+
+    // -----------------------------------------------------------------------
+    // AUDIO CHIME & NOTIFICATION BANNER / LOG
+    // -----------------------------------------------------------------------
+    function playChime(kind = 'ready') {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioContext();
+        const now = ctx.currentTime;
+        const freqs = kind === 'ready' ? [523.25, 659.25, 783.99, 1046.5] : [440, 587.33];
+        freqs.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + i * 0.11);
+          gain.gain.setValueAtTime(0.16, now + i * 0.11);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.42);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + i * 0.11);
+          osc.stop(now + i * 0.11 + 0.42);
+        });
+      } catch (e) {}
+    }
+
+    function showAlertBanner(title, body, badge = 'Pickup Notification Dispatched', iconClass = 'fa-bell') {
+      const banner = document.getElementById('alert-banner');
+      document.getElementById('alert-title').textContent = title;
+      document.getElementById('alert-body').textContent = body;
+      document.getElementById('alert-badge').textContent = badge;
+      document.getElementById('alert-icon').className = `fa-solid ${iconClass} text-lg`;
+
+      banner.classList.remove('hidden');
+      if (alertTimer) clearTimeout(alertTimer);
+      alertTimer = setTimeout(() => hideAlertBanner(), 6500);
+    }
+
+    function hideAlertBanner() {
+      document.getElementById('alert-banner').classList.add('hidden');
+    }
+
+    function addNotificationLogEntry(order, stallName) {
+      const smsText = order.studentPhone ? `SMS -> ${order.studentPhone}` : 'Push Alert (No mobile #)';
+      ownerState.notifLog.unshift({
+        id: 'log-' + Date.now(),
+        queueNumber: order.queueNumber,
+        studentName: order.studentName,
+        stallName,
+        channel: smsText,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      ownerState.notifLog = ownerState.notifLog.slice(0, 15);
+      if (!isLiveDb) saveLocalData();
+    }
+
+    function clearNotificationLog() {
+      ownerState.notifLog = [];
+      if (!isLiveDb) saveLocalData();
+      renderNotificationLog();
+    }
+
+    // -----------------------------------------------------------------------
+    // STALL SELECTION & STALL SETTINGS
+    // -----------------------------------------------------------------------
+    function onSelectOwnerStall(stallId) {
+      activeStallId = stallId;
+      localStorage.setItem(SELECTED_STALL_KEY, stallId);
+      renderOwnerPortal();
+    }
+
+    function getActiveStall() {
+      return ownerState.stalls.find(s => s.id === activeStallId) || ownerState.stalls[0];
+    }
+
+    async function toggleStallOpenStatus() {
+      const stall = getActiveStall();
+      if (!stall) return;
+      const nextOpen = !stall.isOpen;
+
+      if (isLiveDb && supabaseClient) {
+        const { error } = await supabaseClient.from('stalls').update({ is_open: nextOpen }).eq('id', stall.id);
+        if (error) {
+          showAlertBanner('Database Error', error.message, 'Supabase', 'fa-triangle-exclamation');
+          return;
+        }
+      }
+
+      stall.isOpen = nextOpen;
+      if (!isLiveDb) saveLocalData();
+      renderOwnerPortal();
+      showAlertBanner(
+        nextOpen ? `${stall.name} is now OPEN` : `${stall.name} is now CLOSED`,
+        nextOpen ? 'Students can place new pre-orders.' : 'New student pre-orders are paused.',
+        'Stall Status Updated',
+        'fa-store'
+      );
+    }
+
+    function openStallSettingsModal() {
+      creatingNewStall = false;
+      const stall = getActiveStall();
+      document.getElementById('cfg-stall-name').value = stall ? stall.name : '';
+      document.getElementById('cfg-stall-prefix').value = stall ? stall.prefix : 'A';
+      document.getElementById('cfg-stall-gcash').value = stall ? stall.gcashInfo : '';
+      document.getElementById('cfg-stall-prep').value = stall ? stall.prepTime : '8–12 mins';
+      document.getElementById('cfg-stall-is-open').checked = stall ? Boolean(stall.isOpen) : true;
+
+      const cfg = getEffectiveSupabaseConfig();
+      document.getElementById('cfg-supabase-url').value = cfg ? cfg.url : '';
+      document.getElementById('cfg-supabase-key').value = cfg ? cfg.anonKey : '';
+      document.getElementById('settings-feedback').classList.add('hidden');
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function openNewStallForm() {
+      creatingNewStall = true;
+      document.getElementById('cfg-stall-name').value = '';
+      document.getElementById('cfg-stall-prefix').value = 'D';
+      document.getElementById('cfg-stall-gcash').value = '';
+      document.getElementById('cfg-stall-prep').value = '8–12 mins';
+      document.getElementById('cfg-stall-is-open').checked = true;
+      document.getElementById('cfg-stall-name').focus();
+    }
+
+    function closeStallSettingsModal() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    async function saveStallSettings() {
+      const name = document.getElementById('cfg-stall-name').value.trim();
+      const prefix = (document.getElementById('cfg-stall-prefix').value.trim() || 'A').toUpperCase();
+      const gcashInfo = document.getElementById('cfg-stall-gcash').value.trim();
+      const prepTime = document.getElementById('cfg-stall-prep').value.trim() || '8–12 mins';
+      const isOpen = document.getElementById('cfg-stall-is-open').checked;
+      const feedback = document.getElementById('settings-feedback');
+
+      if (!name || !gcashInfo) {
+        feedback.className = 'rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+        feedback.textContent = 'Please enter both a Stall Name and GCash Account Name & Number.';
+        feedback.classList.remove('hidden');
+        return;
+      }
+
+      let targetStall;
+      if (creatingNewStall || !getActiveStall()) {
+        const newId = 'stall-' + Date.now();
+        targetStall = {
+          id: newId,
+          prefix,
+          name,
+          tagline: 'Campus Food Hall Stall',
+          prepTime,
+          gcashInfo,
+          isOpen,
+          icon: 'fa-utensils'
+        };
+        ownerState.stalls.push(targetStall);
+        ownerState.queueCounters[newId] = 401;
+        activeStallId = newId;
+        localStorage.setItem(SELECTED_STALL_KEY, newId);
+      } else {
+        targetStall = getActiveStall();
+        targetStall.name = name;
+        targetStall.prefix = prefix;
+        targetStall.gcashInfo = gcashInfo;
+        targetStall.prepTime = prepTime;
+        targetStall.isOpen = isOpen;
+      }
+
+      if (isLiveDb && supabaseClient) {
+        const { error } = await supabaseClient.from('stalls').upsert([toDbStall(targetStall)]);
+        if (error) {
+          feedback.className = 'rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+          feedback.textContent = `Could not save stall to Supabase: ${error.message}`;
+          feedback.classList.remove('hidden');
+          return;
+        }
+      } else {
+        saveLocalData();
+      }
+
+      creatingNewStall = false;
+      renderOwnerPortal();
+      feedback.className = 'rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200';
+      feedback.textContent = `Saved "${targetStall.name}" settings.`;
+      feedback.classList.remove('hidden');
+    }
+
+    async function connectSupabaseFromModal() {
+      const url = document.getElementById('cfg-supabase-url').value.trim();
+      const anonKey = document.getElementById('cfg-supabase-key').value.trim();
+      const feedback = document.getElementById('settings-feedback');
+
+      if (!url || !anonKey) {
+        feedback.className = 'rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200';
+        feedback.textContent = 'Enter both your Supabase Project URL and Anon Public Key.';
+        feedback.classList.remove('hidden');
+        return;
+      }
+
+      localStorage.setItem(DB_CONFIG_KEY, JSON.stringify({ url, anonKey }));
+      await initOwnerDatabase({ url, anonKey }, feedback);
+    }
+
+    function useLocalDemoStorage() {
+      localStorage.removeItem(DB_CONFIG_KEY);
+      if (realtimeChannel && supabaseClient) {
+        supabaseClient.removeChannel(realtimeChannel);
+        realtimeChannel = null;
+      }
+      isLiveDb = false;
+      supabaseClient = null;
+      document.getElementById('cfg-supabase-url').value = '';
+      document.getElementById('cfg-supabase-key').value = '';
+      loadLocalData();
+      syncQueueCounters();
+      updateDbStatusUI();
+      renderOwnerPortal();
+
+      const feedback = document.getElementById('settings-feedback');
+      feedback.className = 'rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-slate-100 text-slate-800';
+      feedback.textContent = 'Switched to localStorage demo database.';
+      feedback.classList.remove('hidden');
+    }
+
+    // -----------------------------------------------------------------------
+    // ORDER QUEUE, GCASH VERIFICATION & STATUS PROGRESSION
+    // -----------------------------------------------------------------------
+    function setQueueFilter(filter) {
+      queueFilter = filter;
+      ['active', 'Pending', 'Preparing', 'Ready', 'Completed'].forEach(f => {
+        const btn = document.getElementById(`qtab-${f}`);
+        if (!btn) return;
+        btn.className = f === filter
+          ? 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white shadow-xs whitespace-nowrap'
+          : 'px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap';
+      });
+      renderOrdersQueue();
+    }
+
+    async function verifyGcash(orderId) {
+      const order = ownerState.orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      if (isLiveDb && supabaseClient) {
+        const { error } = await supabaseClient.from('orders').update({ payment_verified: true }).eq('id', orderId);
+        if (error) {
+          showAlertBanner('Sync Error', error.message, 'Supabase', 'fa-triangle-exclamation');
+          return;
+        }
+      }
+
+      order.paymentVerified = true;
+      if (!isLiveDb) saveLocalData();
+      renderOwnerPortal();
+      showAlertBanner(
+        `GCash Verified (${order.queueNumber})`,
+        `Confirmed Ref #${order.gcashRef} for ₱${order.totalAmount}.`,
+        'Payment Verified',
+        'fa-circle-check'
+      );
+    }
+
+    async function advanceOrderStatus(orderId, nextStatus) {
+      const order = ownerState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      const stall = getActiveStall();
+
+      const autoVerify = nextStatus === 'Preparing' && order.paymentMethod === 'GCash';
+
+      if (isLiveDb && supabaseClient) {
+        const updatePayload = { status: nextStatus };
+        if (autoVerify) updatePayload.payment_verified = true;
+        const { error } = await supabaseClient.from('orders').update(updatePayload).eq('id', orderId);
+        if (error) {
+          showAlertBanner('Sync Error', error.message, 'Supabase', 'fa-triangle-exclamation');
+          return;
+        }
+      }
+
+      order.status = nextStatus;
+      if (autoVerify) order.paymentVerified = true;
+
+      if (!isLiveDb) saveLocalData();
+
+      if (nextStatus === 'Ready') {
+        playChime('ready');
+        addNotificationLogEntry(order, stall ? stall.name : 'Food Stall');
+        const smsInfo = order.studentPhone ? `SMS to ${order.studentPhone} + Push alert` : 'Push alert';
+        showAlertBanner(
+          `Pickup Ready: ${order.queueNumber} (${order.studentName})`,
+          `${smsInfo} triggered for ${stall ? stall.name : 'your stall'}.`,
+          'Student Notified',
+          'fa-bell'
+        );
+      }
+
+      renderOwnerPortal();
+    }
+
+    async function simulateIncomingTestOrder() {
+      const stall = getActiveStall();
+      if (!stall) return;
+      const stallMenu = ownerState.menu.filter(m => m.stallId === stall.id && m.available);
+      const sampleItem = stallMenu[0] || { id: 'm-sample', name: 'Campus Meal Combo', price: 80 };
+      const num = ownerState.queueCounters[stall.id] || 105;
+      ownerState.queueCounters[stall.id] = num + 1;
+
+      const isGcash = num % 2 === 0;
+      const newOrder = {
+        id: 'ord-' + Date.now(),
+        queueNumber: `#${stall.prefix}-${num}`,
+        studentName: `Student #${num} (Test)`,
+        studentPhone: '0917 555 0199',
+        stallId: stall.id,
+        items: [{ id: sampleItem.id, name: sampleItem.name, price: sampleItem.price, qty: 1 }],
+        totalAmount: sampleItem.price,
+        paymentMethod: isGcash ? 'GCash' : 'Cash',
+        gcashRef: isGcash ? String(100000 + Math.floor(Math.random() * 899999)) : '',
+        paymentVerified: false,
+        notes: 'No spicy sauce please',
+        status: 'Pending',
+        createdAt: new Date().toISOString()
+      };
+
+      if (isLiveDb && supabaseClient) {
+        const { error } = await supabaseClient.from('orders').insert([toDbOrder(newOrder)]);
+        if (error) {
+          showAlertBanner('Insert Failed', error.message, 'Supabase', 'fa-triangle-exclamation');
+          return;
+        }
+      }
+
+      if (!ownerState.orders.some(o => o.id === newOrder.id)) {
+        ownerState.orders.unshift(newOrder);
+      }
+      if (!isLiveDb) saveLocalData();
+      playChime('new');
+      renderOwnerPortal();
+      showAlertBanner(
+        `Incoming Order ${newOrder.queueNumber}`,
+        `Added test ${newOrder.paymentMethod} order for ${sampleItem.name} (₱${sampleItem.price}).`,
+        'Test Queue Order',
+        'fa-bag-shopping'
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // MENU & STOCK CONTROL (TOGGLE, ADD, EDIT PRICE)
+    // -----------------------------------------------------------------------
+    async function toggleStock(menuId) {
+      const item = ownerState.menu.find(m => m.id === menuId);
+      if (!item) return;
+      const nextVal = !item.available;
+
+      if (isLiveDb && supabaseClient) {
+        const { error } = await supabaseClient.from('menu_items').update({ is_available: nextVal }).eq('id', menuId);
+        if (error) {
+          showAlertBanner('Stock Error', error.message, 'Supabase', 'fa-triangle-exclamation');
+          return;
+        }
+      }
+
+      item.available = nextVal;
+      if (!isLiveDb) saveLocalData();
+      renderMenuStockPanel();
+    }
+
+    function openAddMenuModal() {
+      document.getElementById('menu-modal-title').textContent = 'Add Menu Item';
+      document.getElementById('edit-menu-id').value = '';
+      document.getElementById('edit-menu-emoji').value = '🍽️';
+      document.getElementById('edit-menu-name').value = '';
+      document.getElementById('edit-menu-price').value = '';
+      document.getElementById('edit-menu-desc').value = '';
+      document.getElementById('edit-menu-available').checked = true;
+      document.getElementById('menu-modal-error').classList.add('hidden');
+      document.getElementById('menu-item-modal').classList.remove('hidden');
+    }
+
+    function openEditMenuModal(menuId) {
+      const item = ownerState.menu.find(m => m.id === menuId);
+      if (!item) return;
+      document.getElementById('menu-modal-title').textContent = 'Edit Menu Item';
+      document.getElementById('edit-menu-id').value = item.id;
+      document.getElementById('edit-menu-emoji').value = item.emoji || '🍽️';
+      document.getElementById('edit-menu-name').value = item.name;
+      document.getElementById('edit-menu-price').value = item.price;
+      document.getElementById('edit-menu-desc').value = item.desc || '';
+      document.getElementById('edit-menu-available').checked = Boolean(item.available);
+      document.getElementById('menu-modal-error').classList.add('hidden');
+      document.getElementById('menu-item-modal').classList.remove('hidden');
+    }
+
+    function closeMenuItemModal() {
+      document.getElementById('menu-item-modal').classList.add('hidden');
+    }
+
+    async function saveMenuItemForm() {
+      const existingId = document.getElementById('edit-menu-id').value;
+      const emoji = document.getElementById('edit-menu-emoji').value.trim() || '🍽️';
+      const name = document.getElementById('edit-menu-name').value.trim();
+      const price = Number(document.getElementById('edit-menu-price').value);
+      const desc = document.getElementById('edit-menu-desc').value.trim();
+      const available = document.getElementById('edit-menu-available').checked;
+      const errEl = document.getElementById('menu-modal-error');
+      const stall = getActiveStall();
+
+      if (!name || !price || price <= 0) {
+        errEl.textContent = 'Please enter a valid item name and price greater than ₱0.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      let targetItem;
+      if (existingId) {
+        targetItem = ownerState.menu.find(m => m.id === existingId);
+        if (!targetItem) return;
+        targetItem.emoji = emoji;
+        targetItem.name = name;
+        targetItem.price = price;
+        targetItem.desc = desc;
+        targetItem.available = available;
+      } else {
+        targetItem = {
+          id: 'menu-' + Date.now(),
+          stallId: stall.id,
+          name,
+          desc,
+          price,
+          available,
+          emoji
+        };
+        ownerState.menu.push(targetItem);
+      }
+
+      if (isLiveDb && supabaseClient) {
+        const { error } = await supabaseClient.from('menu_items').upsert([toDbMenu(targetItem)]);
+        if (error) {
+          errEl.textContent = `Database error: ${error.message}`;
+          errEl.classList.remove('hidden');
+          return;
+        }
+      } else {
+        saveLocalData();
+      }
+
+      closeMenuItemModal();
+      renderMenuStockPanel();
+      showAlertBanner('Menu Updated', `${targetItem.emoji} ${targetItem.name} (₱${targetItem.price}) is now saved.`, 'Live Menu', 'fa-utensils');
+    }
+
+    // -----------------------------------------------------------------------
+    // RENDERING: STALL SELECTOR, METRICS, QUEUE, STOCK & LOG
+    // -----------------------------------------------------------------------
+    function renderOwnerPortal() {
+      renderStallSelectAndBanner();
+      renderDailySummary();
+      renderOrdersQueue();
+      renderMenuStockPanel();
+      renderNotificationLog();
+    }
+
+    function renderStallSelectAndBanner() {
+      const selectEl = document.getElementById('owner-stall-select');
+      selectEl.innerHTML = ownerState.stalls.map(s => `
+        <option value="${s.id}" ${s.id === activeStallId ? 'selected' : ''}>${s.name} (#${s.prefix})</option>
+      `).join('');
+
+      const stall = getActiveStall();
+      if (!stall) return;
+
+      document.getElementById('stall-hero-name').textContent = stall.name;
+      document.getElementById('stall-hero-icon').innerHTML = `<i class="fa-solid ${stall.icon || 'fa-utensils'}"></i>`;
+      document.getElementById('stall-hero-details').innerHTML =
+        `Queue Prefix: <strong class="text-slate-700">#${stall.prefix}</strong> • Prep Est: <strong class="text-slate-700">${stall.prepTime}</strong> • GCash: <strong class="text-gcash-700">${stall.gcashInfo}</strong>`;
+
+      const badge = document.getElementById('stall-open-badge');
+      const toggleBtn = document.getElementById('btn-toggle-stall-status');
+      if (stall.isOpen) {
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800';
+        badge.textContent = 'OPEN FOR ORDERS';
+        toggleBtn.innerHTML = '<i class="fa-solid fa-power-off mr-1.5 text-rose-600"></i><span>Close Stall</span>';
+      } else {
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800';
+        badge.textContent = 'CLOSED';
+        toggleBtn.innerHTML = '<i class="fa-solid fa-power-off mr-1.5 text-emerald-600"></i><span>Open Stall</span>';
+      }
+    }
+
+    function renderDailySummary() {
+      const stallOrders = ownerState.orders.filter(o => o.stallId === activeStallId);
+      const activeCount = stallOrders.filter(o => ['Pending', 'Preparing', 'Ready'].includes(o.status)).length;
+      const completedCount = stallOrders.filter(o => o.status === 'Completed').length;
+
+      const gcashOrders = stallOrders.filter(o => o.paymentMethod === 'GCash');
+      const cashOrders = stallOrders.filter(o => o.paymentMethod === 'Cash');
+
+      const gcashTotal = gcashOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+      const cashTotal = cashOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+      const totalRevenue = gcashTotal + cashTotal;
+
+      document.getElementById('metric-total-orders').textContent = stallOrders.length;
+      document.getElementById('metric-active-queue').textContent = `${activeCount} active in queue`;
+      document.getElementById('metric-gcash-sales').textContent = `₱${gcashTotal.toLocaleString()}`;
+      document.getElementById('metric-gcash-count').textContent = `${gcashOrders.length} GCash orders`;
+      document.getElementById('metric-cash-sales').textContent = `₱${cashTotal.toLocaleString()}`;
+      document.getElementById('metric-cash-count').textContent = `${cashOrders.length} Cash orders`;
+      document.getElementById('metric-total-revenue').textContent = `₱${totalRevenue.toLocaleString()}`;
+      document.getElementById('metric-completed-count').textContent = `${completedCount} completed pickups`;
+    }
+
+    function renderOrdersQueue() {
+      const stallOrders = ownerState.orders.filter(o => o.stallId === activeStallId);
+      const active = stallOrders.filter(o => ['Pending', 'Preparing', 'Ready'].includes(o.status));
+      const pending = stallOrders.filter(o => o.status === 'Pending');
+      const preparing = stallOrders.filter(o => o.status === 'Preparing');
+      const ready = stallOrders.filter(o => o.status === 'Ready');
+      const completed = stallOrders.filter(o => o.status === 'Completed');
+
+      document.getElementById('qcount-active').textContent = active.length;
+      document.getElementById('qcount-Pending').textContent = pending.length;
+      document.getElementById('qcount-Preparing').textContent = preparing.length;
+      document.getElementById('qcount-Ready').textContent = ready.length;
+      document.getElementById('qcount-Completed').textContent = completed.length;
+
+      let list = active;
+      if (queueFilter === 'Pending') list = pending;
+      else if (queueFilter === 'Preparing') list = preparing;
+      else if (queueFilter === 'Ready') list = ready;
+      else if (queueFilter === 'Completed') list = completed;
+
+      const container = document.getElementById('owner-orders-list');
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-xl">
+              <i class="fa-solid fa-clipboard-check"></i>
+            </div>
+            <p class="font-bold text-slate-800 text-sm">No "${queueFilter}" orders right now</p>
+            <p class="text-xs text-slate-500">Incoming student orders appear here in real time.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const statusStyles = {
+        Pending: 'bg-amber-100 text-amber-800 border-amber-200',
+        Preparing: 'bg-sky-100 text-sky-800 border-sky-200',
+        Ready: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        Completed: 'bg-slate-100 text-slate-600 border-slate-200'
+      };
+
+      container.innerHTML = list.map(order => {
+        const isGcash = order.paymentMethod === 'GCash';
+        return `
+          <div class="bg-white rounded-2xl border-l-4 ${isGcash ? 'border-l-gcash-600' : 'border-l-emerald-500'} border border-slate-200 p-5 shadow-xs space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2.5">
+                  <span class="font-display text-xl font-extrabold text-slate-900">${order.queueNumber}</span>
+                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border ${statusStyles[order.status] || ''}">${order.status}</span>
+                </div>
+                <p class="text-sm font-bold text-slate-800 mt-1">
+                  <i class="fa-solid fa-user-graduate text-slate-400 mr-1.5 text-xs"></i>${order.studentName}
+                  ${order.studentPhone ? `<span class="text-xs font-normal text-slate-500 ml-2"><i class="fa-solid fa-phone mr-1"></i>${order.studentPhone}</span>` : ''}
+                </p>
+              </div>
+
+              <!-- Payment & GCash Reference Verification -->
+              <div>
+                ${
+                  isGcash
+                    ? `<div class="inline-flex items-center gap-2.5 bg-gcash-50 border border-gcash-100 px-3 py-1.5 rounded-xl">
+                        <div class="text-right">
+                          <span class="text-[10px] font-extrabold uppercase tracking-wider text-gcash-700 block">GCash • Ref #${order.gcashRef || 'N/A'}</span>
+                          <span class="text-xs font-extrabold text-slate-900">₱${order.totalAmount}</span>
+                        </div>
+                        ${
+                          order.paymentVerified
+                            ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-500 text-white text-[11px] font-extrabold"><i class="fa-solid fa-check mr-1"></i>Verified</span>`
+                            : `<button type="button" onclick="verifyGcash('${order.id}')" class="px-2.5 py-1.5 rounded-lg bg-gcash-600 hover:bg-gcash-700 text-white text-[11px] font-bold transition">Verify GCash</button>`
+                        }
+                      </div>`
+                    : `<div class="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                        <div class="text-right">
+                          <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 block">Cash on Pickup</span>
+                          <span class="text-xs font-extrabold text-slate-900">Collect ₱${order.totalAmount}</span>
+                        </div>
+                      </div>`
+                }
+              </div>
+            </div>
+
+            <!-- Items & Special Kitchen Notes -->
+            <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100 space-y-1.5">
+              ${order.items.map(item => `
+                <div class="flex items-center justify-between text-xs sm:text-sm">
+                  <span class="font-semibold text-slate-800"><span class="text-amber-600 font-extrabold mr-1.5">${item.qty}x</span>${item.name}</span>
+                  <span class="font-bold text-slate-700">₱${item.price * item.qty}</span>
+                </div>
+              `).join('')}
+              ${
+                order.notes
+                  ? `<div class="pt-2 mt-2 border-t border-slate-200/80 text-xs text-amber-800 font-medium flex items-start gap-1.5">
+                      <i class="fa-regular fa-note-sticky mt-0.5 text-amber-600"></i>
+                      <span><strong>Kitchen Note:</strong> ${order.notes}</span>
+                    </div>`
+                  : ''
+              }
+            </div>
+
+            <!-- One-Tap Status Progression -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span class="text-[11px] text-slate-400">
+                Order Total: <strong class="text-slate-700">₱${order.totalAmount}</strong> • ${new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+
+              <div class="flex items-center gap-2">
+                ${
+                  order.status === 'Pending'
+                    ? `<button type="button" onclick="advanceOrderStatus('${order.id}', 'Preparing')" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-fire-burner mr-1.5"></i>Accept & Prepare
+                      </button>`
+                    : order.status === 'Preparing'
+                    ? `<button type="button" onclick="advanceOrderStatus('${order.id}', 'Ready')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-bell mr-1.5"></i>Mark Ready & Notify
+                      </button>`
+                    : order.status === 'Ready'
+                    ? `<button type="button" onclick="advanceOrderStatus('${order.id}', 'Completed')" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm transition">
+                        <i class="fa-solid fa-circle-check mr-1.5"></i>Complete Pickup
+                      </button>`
+                    : `<span class="text-xs font-bold text-slate-400 px-3 py-1.5 bg-slate-100 rounded-xl">Completed</span>`
+                }
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMenuStockPanel() {
+      const container = document.getElementById('owner-menu-list');
+      const items = ownerState.menu.filter(m => m.stallId === activeStallId);
+
+      if (items.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">No menu items for this stall yet. Click <strong>+ Add Item</strong> above.</p>`;
+        return;
+      }
+
+      container.innerHTML = items.map(item => `
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+          <div class="min-w-0">
+            <p class="text-xs font-extrabold text-slate-900 truncate">${item.emoji || '🍽️'} ${item.name}</p>
+            <p class="text-[11px] font-bold text-amber-700">₱${item.price}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="openEditMenuModal('${item.id}')" title="Edit Item / Price" class="p-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs transition">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+            <button type="button" onclick="toggleStock('${item.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
+              item.available
+                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                : 'bg-rose-100 text-rose-700 hover:bg-rose-200'
+            }">
+              ${item.available ? 'Available' : 'Sold Out'}
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderNotificationLog() {
+      const logEl = document.getElementById('notification-log-list');
+      if (!ownerState.notifLog || ownerState.notifLog.length === 0) {
+        logEl.innerHTML = `<p class="text-slate-400 text-xs py-2">No pickup alerts sent yet. Click <strong>Mark Ready & Notify</strong> on any preparing order to dispatch an alert.</p>`;
+        return;
+      }
+      logEl.innerHTML = ownerState.notifLog.map(entry => `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+          <div class="min-w-0">
+            <span class="font-extrabold text-slate-900">${entry.queueNumber}</span>
+            <span class="text-slate-700 font-semibold ml-1">${entry.studentName}</span>
+            <span class="text-slate-400 ml-1.5">(${entry.channel})</span>
+          </div>
+          <span class="text-[11px] text-slate-400 shrink-0">${entry.time}</span>
+        </div>
+      `).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // SQL MODAL & CLIPBOARD
+    // -----------------------------------------------------------------------
+    function openSqlModal() {
+      document.getElementById('sql-modal').classList.remove('hidden');
+    }
+
+    function closeSqlModal() {
+      document.getElementById('sql-modal').classList.add('hidden');
+    }
+
+    function copySqlScript() {
+      const text = document.getElementById('owner-sql-code').textContent;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showAlertBanner('SQL Copied', 'Paste into your Supabase SQL Editor and run.', 'Clipboard', 'fa-copy');
+      } catch (e) {
+        showAlertBanner('Copy Tip', 'Select the SQL text and press Ctrl+C / Cmd+C.', 'Clipboard', 'fa-copy');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // -----------------------------------------------------------------------
+    // BOOTSTRAP
+    // -----------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadLocalData();
+      syncQueueCounters();
+      updateDbStatusUI();
+      renderOwnerPortal();
+      await initOwnerDatabase();
+    });
+  </script>
+</body>
+</html>
